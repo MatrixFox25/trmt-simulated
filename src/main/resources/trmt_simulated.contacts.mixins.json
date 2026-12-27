@@ -1,0 +1,12 @@
+{
+  "required": false,
+  "minVersion": "0.8",
+  "package": "io.github.wethands.trmtsimulated.mixin",
+  "compatibilityLevel": "JAVA_21",
+  "mixins": [
+    "RapierPhysicsPipelineMixin"
+  ],
+  "injectors": {
+    "defaultRequire": 0
+  }
+}
