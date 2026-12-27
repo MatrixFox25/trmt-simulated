@@ -10,7 +10,7 @@ hulls and hard crashes leave their marks too.
 | Mod | Version |
 | --- | --- |
 | NeoForge | 21.1.228 or newer (Minecraft 1.21.1) |
-| The Roads More Travelled | 0.6 or newer |
+| The Roads More Travelled | 0.6.x |
 | Create Aeronautics | 1.3.0 or newer |
 | Sable | 2.x |
 | Create | as required by Create Aeronautics |
@@ -38,7 +38,7 @@ Tested with TRMT 0.6, Create Aeronautics 1.3.3, Sable 2.0.7 and Create 6.0.10.
 
 ### Shared with TRMT
 
-- Grass, dirt, sand, snow, leaves and plants go through TRMT's own stages and share its data: everything adds
+- TRMT itself wears the grass, dirt, sand, snow, leaves and plants, as if they had been stepped on. Everything adds
   up, and tracks recover over time like any TRMT path.
 
 ## Configuration
@@ -72,4 +72,6 @@ The jar ends up in `build/libs`. `./gradlew runClient` starts the game with all 
 
 ## License
 
-[CC BY-NC 4.0](LICENSE), the same as TRMT, whose erosion stages this mod follows.
+[All Rights Reserved](LICENSE). Versions before 0.3.0 were released under CC BY-NC 4.0.
+
+This mod contains no code or assets from TRMT, Sable or Create Aeronautics. They are separate mods with their own licenses.
