@@ -30,9 +30,10 @@ import org.joml.Vector3d;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.stream.IntStream;
 
 /**
- * Drives a real four-wheeled Offroad vehicle along z over a 9x40 track.
+ * Drives, drags and drops real simulated objects on a 9x40 track.
  *
  * <p>The gametest server puts test structures up to 15 million blocks out, where the 32-bit positions of Sable's
  * physics engine are a whole block apart and nothing can move smoothly. So the test structure is only a
@@ -40,7 +41,7 @@ import java.util.List;
  */
 @GameTestHolder(TrmtSimulated.MOD_ID)
 @PrefixGameTestTemplate(false)
-public final class TireGameTests {
+public final class WearGameTests {
 
     private static final int GROUND_Y = 1;
     private static final int LENGTH = 40;
@@ -54,7 +55,7 @@ public final class TireGameTests {
     @GameTest(template = "empty", timeoutTicks = 300)
     public static void onePassWearsBothRuts(GameTestHelper helper) {
         Track track = new Track(helper, 0);
-        Car car = setUp(track, Blocks.GRASS_BLOCK);
+        Vehicle car = setUp(track, Blocks.GRASS_BLOCK);
         start(track, car, 3)
                 .thenIdle(20)
                 .thenExecuteFor(100, () -> car.drive(8, 31))
@@ -71,7 +72,7 @@ public final class TireGameTests {
     @GameTest(template = "empty", timeoutTicks = 300)
     public static void fastVehicleLeavesNoGaps(GameTestHelper helper) {
         Track track = new Track(helper, 1);
-        Car car = setUp(track, Blocks.GRASS_BLOCK);
+        Vehicle car = setUp(track, Blocks.GRASS_BLOCK);
         start(track, car, 3)
                 .thenIdle(20)
                 .thenExecuteFor(40, () -> car.drive(50, 28))
@@ -86,7 +87,7 @@ public final class TireGameTests {
     @GameTest(template = "empty", timeoutTicks = 1200)
     public static void repeatedPassesLeaveAPath(GameTestHelper helper) {
         Track track = new Track(helper, 2);
-        Car car = setUp(track, Blocks.GRASS_BLOCK);
+        Vehicle car = setUp(track, Blocks.GRASS_BLOCK);
         for (int z = 0; z < LENGTH; z++) track.setBlock(RUTS[0], GROUND_Y + 1, z, Blocks.SHORT_GRASS);
         var sequence = start(track, car, 3).thenIdle(20);
         for (int pass = 0; pass < 6; pass++) {
@@ -106,7 +107,7 @@ public final class TireGameTests {
     @GameTest(template = "empty", timeoutTicks = 300)
     public static void parkedVehicleWearsNothing(GameTestHelper helper) {
         Track track = new Track(helper, 3);
-        Car car = setUp(track, Blocks.GRASS_BLOCK);
+        Vehicle car = setUp(track, Blocks.GRASS_BLOCK);
         start(track, car, 3).thenIdle(100).thenExecute(() -> {
             // Settled on its suspension, within reach of the ground but not lying on it.
             helper.assertTrue(car.y() > 2.5 && car.y() < 3.5, "vehicle is not standing: y=" + car.y());
@@ -117,7 +118,7 @@ public final class TireGameTests {
     @GameTest(template = "empty", timeoutTicks = 300)
     public static void flyingVehicleWearsNothing(GameTestHelper helper) {
         Track track = new Track(helper, 4);
-        Car car = setUp(track, Blocks.GRASS_BLOCK);
+        Vehicle car = setUp(track, Blocks.GRASS_BLOCK);
         start(track, car, 5).thenExecuteFor(100, () -> car.fly(8, 31)).thenExecute(() -> {
             helper.assertTrue(car.z() > 25, "vehicle did not move: z=" + car.z());
             assertUntouched(track);
@@ -127,13 +128,13 @@ public final class TireGameTests {
     @GameTest(template = "empty", timeoutTicks = 300, batch = "side_spread")
     public static void sideSpreadWearsNeighbours(GameTestHelper helper) {
         Track track = new Track(helper, 5);
-        TireConfig.SIDE_SPREAD.set(0.5);
-        Car car = setUp(track, Blocks.GRASS_BLOCK);
+        WearConfig.SIDE_SPREAD.set(0.5);
+        Vehicle car = setUp(track, Blocks.GRASS_BLOCK);
         start(track, car, 3)
                 .thenIdle(20)
                 .thenExecuteFor(100, () -> car.drive(8, 31))
                 .thenExecute(() -> {
-                    TireConfig.SIDE_SPREAD.set(0.0);
+                    WearConfig.SIDE_SPREAD.set(0.0);
                     for (int z = FIRST_ROW; z <= LAST_ROW; z++) {
                         for (int x : RUTS) assertWear(track, x, z, 1.0f);
                         for (int x : new int[]{1, 3, 5, 7}) assertWear(track, x, z, 0.5f);
@@ -172,6 +173,88 @@ public final class TireGameTests {
         helper.succeed();
     }
 
+    @GameTest(template = "empty", timeoutTicks = 300)
+    public static void hardImpactScarsTheGround(GameTestHelper helper) {
+        Track track = new Track(helper, 7);
+        Vehicle box = setUp(track, Blocks.GRASS_BLOCK);
+        // Falls 10 blocks and lands at about 15 blocks/s.
+        spawn(track, () -> box.spawnBox(3, 12, 10, 3, 3, 3))
+                .thenIdle(100)
+                .thenExecute(() -> {
+                    for (int x = 0; x < 9; x++) {
+                        for (int z = 0; z < LENGTH; z++) {
+                            if (x >= 3 && x <= 5 && z >= 10 && z <= 12) track.assertBlockPresent(TRMTBlocks.ERODED_GRASS_BLOCK.get(), x, GROUND_Y, z);
+                            else assertPristine(track, x, z);
+                        }
+                    }
+                })
+                .thenSucceed();
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 300)
+    public static void gentleLandingAndRestingWearNothing(GameTestHelper helper) {
+        Track track = new Track(helper, 8);
+        Vehicle box = setUp(track, Blocks.GRASS_BLOCK);
+        spawn(track, () -> box.spawnBox(3, 3, 10, 3, 3, 3))
+                .thenIdle(150)
+                .thenExecute(() -> {
+                    helper.assertTrue(box.y() < 3.6, "box did not land: y=" + box.y());
+                    assertUntouched(track);
+                })
+                .thenSucceed();
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 300)
+    public static void draggedHullWearsItsWholeWidth(GameTestHelper helper) {
+        Track track = new Track(helper, 9);
+        Vehicle hull = setUp(track, Blocks.GRASS_BLOCK);
+        spawn(track, () -> hull.spawnBox(1, 2, 3, 7, 1, 5))
+                .thenIdle(20)
+                .thenExecuteFor(150, () -> hull.drive(5, 31))
+                .thenExecute(() -> assertTrail(track, 1, 2, 3, 4, 5, 6, 7))
+                .thenSucceed();
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 300)
+    public static void sledWearsOnlyUnderItsRunners(GameTestHelper helper) {
+        Track track = new Track(helper, 10);
+        Vehicle sled = setUp(track, Blocks.GRASS_BLOCK);
+        spawn(track, () -> sled.spawnSled(1, 2, 3, 7, 5))
+                .thenIdle(20)
+                .thenExecuteFor(150, () -> sled.drive(5, 31))
+                .thenExecute(() -> assertTrail(track, 1, 7))
+                .thenSucceed();
+    }
+
+    /** Together these cause more contacts than Sable passes on in a tick; none may be left out. */
+    @GameTest(template = "empty", timeoutTicks = 300)
+    public static void manyObjectsAllLeaveMarks(GameTestHelper helper) {
+        Track track = new Track(helper, 11);
+        prepareGround(track, Blocks.GRASS_BLOCK.defaultBlockState());
+        List<Vehicle> boxes = new ArrayList<>();
+        Vehicle falling = new Vehicle(track);
+        spawn(track, () -> {
+                    for (int z = 0; z < 5; z++) {
+                        Vehicle box = new Vehicle(track);
+                        box.spawnBox(3, 2, z * 7, 3, 1, 3);
+                        boxes.add(box);
+                    }
+                    // Lands while the others are sliding.
+                    falling.spawnBox(3, 12, 36, 3, 3, 3);
+                })
+                .thenIdle(20)
+                .thenExecuteFor(60, () -> {
+                    for (int i = 0; i < boxes.size(); i++) boxes.get(i).drive(4, i * 7 + 5.5);
+                })
+                .thenExecute(() -> {
+                    for (int i = 0; i < boxes.size(); i++) {
+                        for (int x = 3; x <= 5; x++) helper.assertTrue(wearAt(track, x, i * 7 + 4) > 0.5f, "object " + i + " left no trail");
+                    }
+                    for (int x = 3; x <= 5; x++) track.assertBlockPresent(TRMTBlocks.ERODED_GRASS_BLOCK.get(), x, GROUND_Y, 37);
+                })
+                .thenSucceed();
+    }
+
     // -- set-up ----------------------------------------------------------------
 
     private static List<String> stagesOf(Track track, int x, Block start) {
@@ -192,16 +275,19 @@ public final class TireGameTests {
         return stages;
     }
 
-    /** Lays the ground; the returned car is assembled by {@link Car#spawn} during the sequence. */
-    private static Car setUp(Track track, Block ground) {
+    /** Lays the ground; the returned car is assembled by {@link Vehicle#spawnCar} during the sequence. */
+    private static Vehicle setUp(Track track, Block ground) {
         prepareGround(track, ground.defaultBlockState());
-        return new Car(track);
+        return new Vehicle(track);
     }
 
     /** Sable unloads vehicles in chunks that are not ticking yet, so give the test's chunks a moment first. */
-    private static GameTestSequence start(Track track, Car car, int chassisY) {
-        return track.helper().startSequence()
-                .thenExecuteAfter(CHUNK_SETTLE_TICKS, () -> car.spawn(chassisY, 5));
+    private static GameTestSequence spawn(Track track, Runnable spawn) {
+        return track.helper().startSequence().thenExecuteAfter(CHUNK_SETTLE_TICKS, spawn);
+    }
+
+    private static GameTestSequence start(Track track, Vehicle car, int chassisY) {
+        return spawn(track, () -> car.spawnCar(chassisY, 5));
     }
 
     private static void prepareGround(Track track, BlockState ground) {
@@ -226,6 +312,25 @@ public final class TireGameTests {
     private static void assertWear(Track track, int x, int z, float expected) {
         float wear = wearAt(track, x, z);
         track.helper().assertTrue(Math.abs(wear - expected) < 1.0E-4, "wear at " + x + "," + z + " is " + wear + ", expected " + expected);
+    }
+
+    private static void assertPristine(Track track, int x, int z) {
+        track.assertBlockPresent(Blocks.GRASS_BLOCK, x, GROUND_Y, z);
+        assertWear(track, x, z, 0.0f);
+    }
+
+    /** Exactly the columns at {@code trail} are worn. */
+    private static void assertTrail(Track track, int... trail) {
+        for (int z = FIRST_ROW; z <= LAST_ROW; z++) {
+            for (int x = 0; x < 9; x++) {
+                int column = x;
+                if (IntStream.of(trail).noneMatch(i -> i == column)) {
+                    assertPristine(track, x, z);
+                } else if (track.getBlockState(new BlockPos(x, GROUND_Y, z)).is(Blocks.GRASS_BLOCK)) {
+                    track.helper().assertTrue(wearAt(track, x, z) >= 1.0f, "too little wear at " + x + "," + z + ": " + wearAt(track, x, z));
+                }
+            }
+        }
     }
 
     private static void assertUntouched(Track track) {
@@ -274,18 +379,40 @@ public final class TireGameTests {
         }
     }
 
-    /** A 3x4 iron chassis with a tire at each corner, held at a steady speed by setting its velocity every tick. */
-    private static final class Car {
+    /** A simulated object, held at a steady speed by setting its velocity every tick. */
+    private static final class Vehicle {
 
         private final Track track;
         private ServerSubLevel body;
         private RigidBodyHandle handle;
 
-        Car(Track track) {
+        Vehicle(Track track) {
             this.track = track;
         }
 
-        void spawn(int y, int z) {
+        /** A solid iron box whose lowest corner is at the given position. */
+        void spawnBox(int x, int y, int z, int width, int height, int length) {
+            List<BlockPos> blocks = new ArrayList<>();
+            for (BlockPos pos : BlockPos.betweenClosed(x, y, z, x + width - 1, y + height - 1, z + length - 1)) {
+                track.setBlock(pos, Blocks.IRON_BLOCK);
+                blocks.add(track.absolutePos(pos));
+            }
+            assemble(blocks, blocks.getFirst());
+        }
+
+        /** An iron deck on two one-block-wide runners. */
+        void spawnSled(int x, int y, int z, int width, int length) {
+            List<BlockPos> blocks = new ArrayList<>();
+            for (BlockPos pos : BlockPos.betweenClosed(x, y, z, x + width - 1, y + 1, z + length - 1)) {
+                if (pos.getY() == y && pos.getX() != x && pos.getX() != x + width - 1) continue;
+                track.setBlock(pos, Blocks.IRON_BLOCK);
+                blocks.add(track.absolutePos(pos));
+            }
+            assemble(blocks, blocks.getFirst());
+        }
+
+        /** A 3x4 iron chassis with a tire at each corner. */
+        void spawnCar(int y, int z) {
             ServerLevel level = track.level();
             Block mountBlock = BuiltInRegistries.BLOCK.get(ResourceLocation.fromNamespaceAndPath("offroad", "wheel_mount"));
             ItemStack tire = new ItemStack(BuiltInRegistries.ITEM.get(ResourceLocation.fromNamespaceAndPath("offroad", "tire")));
@@ -306,8 +433,12 @@ public final class TireGameTests {
                     blocks.add(track.absolutePos(pos));
                 }
             }
+            assemble(blocks, blocks.get(5));
+        }
+
+        private void assemble(List<BlockPos> blocks, BlockPos anchor) {
             BlockPos min = blocks.getFirst(), max = blocks.getLast();
-            body = SubLevelAssemblyHelper.assembleBlocks(level, blocks.get(5), blocks,
+            body = SubLevelAssemblyHelper.assembleBlocks(track.level(), anchor, blocks,
                     new BoundingBox3i(min.getX(), min.getY(), min.getZ(), max.getX(), max.getY(), max.getZ()));
             handle = RigidBodyHandle.of(body);
         }

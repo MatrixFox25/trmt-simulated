@@ -55,8 +55,8 @@ public final class TireTracker {
     private boolean lifted;
 
     public void tick(ServerLevel level, WheelMountBlockEntity mount) {
-        double amount = TireConfig.ENABLED.get()
-                ? TireConfig.EROSION_MULTIPLIER.get() * TRMTConfig.get().erosionMultipliers.player
+        double amount = WearConfig.ENABLED.get()
+                ? WearConfig.EROSION_MULTIPLIER.get() * TRMTConfig.get().erosionMultipliers.player
                 : 0.0;
         TireLike tire = mount.getHeldItem().get(OffroadDataComponents.TIRE);
         SubLevel vehicle = amount > 0.0 && tire != null ? Sable.HELPER.getContaining(mount) : null;
@@ -114,7 +114,7 @@ public final class TireTracker {
         if (ground == null) return;
         TerrainWear.press(level, ground, amount);
 
-        float side = (float) (amount * TireConfig.SIDE_SPREAD.get());
+        float side = (float) (amount * WearConfig.SIDE_SPREAD.get());
         if (side > 0.0f) {
             TerrainWear.pressBeside(level, ground.relative(heading.getClockWise()), side);
             TerrainWear.pressBeside(level, ground.relative(heading.getCounterClockWise()), side);

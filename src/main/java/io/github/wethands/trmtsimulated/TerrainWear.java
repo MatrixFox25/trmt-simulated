@@ -47,12 +47,17 @@ public final class TerrainWear {
      * path between two contact points crosses a step in the terrain. Null if there is no such block.
      */
     static @Nullable BlockPos findGround(ServerLevel level, BlockPos pos) {
+        BlockPos ground = groundAt(level, pos);
+        if (ground == null) ground = groundAt(level, pos.above());
+        if (ground == null) ground = groundAt(level, pos.below());
+        return ground;
+    }
+
+    /** The ground block when something touches {@code pos}: the block below a snow layer, null for a covered block. */
+    static @Nullable BlockPos groundAt(ServerLevel level, BlockPos pos) {
         if (!level.isLoaded(pos)) return null;
-        for (BlockPos candidate : new BlockPos[]{pos, pos.above(), pos.below()}) {
-            if (level.getBlockState(candidate).is(Blocks.SNOW)) return candidate.below();
-            if (isOpenGround(level, candidate)) return candidate;
-        }
-        return null;
+        if (level.getBlockState(pos).is(Blocks.SNOW)) return pos.below();
+        return isOpenGround(level, pos) ? pos : null;
     }
 
     private static boolean isOpenGround(ServerLevel level, BlockPos pos) {
@@ -62,21 +67,22 @@ public final class TerrainWear {
                 && (aboveState.is(Blocks.SNOW) || aboveState.getCollisionShape(level, above).isEmpty());
     }
 
-    /** One tire pass over the ground block at {@code ground} and whatever grows or lies on it. */
-    static void press(ServerLevel level, BlockPos ground, float amount) {
+    /** Wears the ground block at {@code ground} and whatever grows or lies on it. Returns whether a block changed. */
+    static boolean press(ServerLevel level, BlockPos ground, float amount) {
         TRMTConfig.ErosionToggles toggles = TRMTConfig.get().erosion;
         BlockPos above = ground.above();
         Block cover = level.getBlockState(above).getBlock();
+        boolean changed = false;
         if (toggles.vegetationEnabled && BlockThresholds.isVegetation(cover)) {
-            wear(level, above, amount);
+            changed = wear(level, above, amount);
         }
         if (toggles.snowEnabled && cover == Blocks.SNOW) {
-            wear(level, above, amount); // a snow layer protects the ground below it
-            return;
+            return wear(level, above, amount); // a snow layer protects the ground below it
         }
         if (isErodibleGround(level.getBlockState(ground), toggles)) {
-            wear(level, ground, amount);
+            changed |= wear(level, ground, amount);
         }
+        return changed;
     }
 
     /** Partial wear on a block next to the tire. Plants and snow, and ground under snow, are left alone. */
@@ -100,19 +106,20 @@ public final class TerrainWear {
                 || (toggles.snowEnabled && state.is(Blocks.SNOW_BLOCK));
     }
 
-    /** Records wear on the block at {@code pos} and moves it to its next stage once it has had enough. */
-    private static void wear(ServerLevel level, BlockPos pos, float amount) {
+    /** Records wear on the block at {@code pos} and moves it to its next stage once it has had enough. Returns whether it did. */
+    private static boolean wear(ServerLevel level, BlockPos pos, float amount) {
         ErosionMapManager manager = ErosionMapManager.get(level);
         BlockState state = level.getBlockState(pos);
         manager.onStep(pos, state.getBlock(), amount, level.getGameTime());
 
         ChunkErosionMap chunk = manager.getChunkMap(new ChunkPos(pos));
         ErosionEntry entry = chunk == null ? null : chunk.getEntry(pos);
-        if (entry == null) return;
+        if (entry == null) return false;
         if (entry.getWalkedOnCount() >= entry.getThreshold()) {
             nextStage(level, manager, pos, state);
         }
         manager.broadcastEntryUpdate(pos, state.getBlock());
+        return level.getBlockState(pos) != state;
     }
 
     private static void nextStage(ServerLevel level, ErosionMapManager manager, BlockPos pos, BlockState state) {

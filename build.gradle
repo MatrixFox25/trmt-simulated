@@ -50,6 +50,7 @@ dependencies {
     // Offroad (the Create Aeronautics module with the wheel mount) and the types its classes reference.
     compileOnly("dev.ryanhcode.offroad:offroad-neoforge-1.21.1:${offroad_version}") { transitive = false }
     compileOnly("dev.ryanhcode.sable:sable-neoforge-1.21.1:${sable_version}") { transitive = false }
+    compileOnly("dev.ryanhcode.sable:sable-sable_rapier-1.21.1:${sable_version}") { transitive = false }
     compileOnly("dev.ryanhcode.sable-companion:sable-companion-common-1.21.1:${sable_companion_version}") { transitive = false }
     compileOnly("com.simibubi.create:create-1.21.1:${create_version}:slim") { transitive = false }
     compileOnly("net.createmod.ponder:ponder-neoforge:${ponder_version}") { transitive = false }
