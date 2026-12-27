@@ -1,1 +1,54 @@
-# trmt-simulated
+# TRMT: Simulated
+
+A NeoForge 1.21.1 mod that connects [The Roads More Travelled](https://github.com/milkucha/trmt) (TRMT) with
+[Create Aeronautics](https://modrinth.com/mod/create-aeronautics) / [Sable](https://modrinth.com/mod/sable).
+Tires on moving vehicles wear the ground like footsteps do, so routes you drive often turn into tracks.
+
+## Requirements
+
+| Mod | Version |
+| --- | --- |
+| NeoForge | 21.1.228 or newer (Minecraft 1.21.1) |
+| The Roads More Travelled | 0.6 or newer |
+| Create Aeronautics | 1.3.0 or newer |
+| Sable | 2.x |
+| Create | as required by Create Aeronautics |
+
+Tested with TRMT 0.6, Create Aeronautics 1.3.3, Sable 2.0.7 and Create 6.0.10.
+
+## How it works
+
+- Each tire on a wheel mount wears the block column it rolls into, once per pass. Anything Aeronautics accepts
+  as a tire counts. Tires are at most one block wide, so a car leaves two one-block ruts.
+- Wear depends on the number of passes, not on speed. Parked and airborne vehicles wear nothing, and neither
+  does driving on another vehicle.
+- Grass, dirt, sand, snow, leaves and plants go through TRMT's own stages and share its data: footsteps and tires add
+  up, and tracks recover over time like any TRMT path.
+
+## Configuration
+
+`config/trmt_simulated-common.toml`:
+
+| Setting | Default | Meaning |
+| --- | --- | --- |
+| `enabled` | `true` | Turns tire wear on or off. |
+| `erosionMultiplier` | `1.0` | Wear per tire and block, relative to one player footstep. Raise it for faster tracks. |
+| `sideSpread` | `0.0` | Share of the wear given to the blocks beside the tire. `0` keeps two clear ruts; TRMT uses `0.5` for footsteps. |
+
+Which blocks erode, their thresholds and their recovery times are set in TRMT's `config/trmt.json`.
+`erosionMultipliers.player` there also scales tires.
+
+With default settings a two-axle car needs about 2-4 passes for the first visible stage on grass.
+
+## Building
+
+```bash
+./gradlew build
+```
+
+The jar ends up in `build/libs`. `./gradlew runClient` starts the game with all required mods, and
+`./gradlew runGameTestServer` drives a real vehicle over test tracks on a headless server.
+
+## License
+
+[CC BY-NC 4.0](LICENSE), the same as TRMT, whose erosion stages this mod follows.
