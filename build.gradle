@@ -1,0 +1,121 @@
+plugins {
+    id 'java-library'
+    id 'net.neoforged.moddev' version '2.0.141'
+}
+
+version = "${mod_version}+mc${minecraft_version}"
+group = mod_group_id
+base { archivesName = mod_id }
+
+java.toolchain.languageVersion = JavaLanguageVersion.of(21)
+
+sourceSets {
+    // In-game tests; loaded by the dev runs only, never shipped in the jar.
+    gametest {
+        compileClasspath += main.output
+        runtimeClasspath += main.output
+    }
+}
+
+configurations {
+    gametestImplementation.extendsFrom implementation
+    gametestCompileOnly.extendsFrom compileOnly
+}
+
+repositories {
+    exclusiveContent {
+        forRepository { maven { url = 'https://api.modrinth.com/maven' } }
+        filter { includeGroup 'maven.modrinth' }
+    }
+    exclusiveContent {
+        forRepository { maven { url = 'https://maven.ryanhcode.dev/releases' } }
+        filter { 
+            includeGroupAndSubgroups 'dev.ryanhcode'
+            includeGroupAndSubgroups 'dev.simulated_team'
+        }
+    }
+    exclusiveContent {
+        forRepository { maven { url = 'https://maven.createmod.net' } }
+        filter {
+            includeGroup 'com.simibubi.create'
+            includeGroup 'net.createmod.ponder'
+        }
+    }
+}
+
+dependencies {
+    // TRMT has no maven of its own; the published jar is both the compile API and the runtime mod.
+    implementation "maven.modrinth:the-roads-more-travelled:${trmt_modrinth}"
+
+    // Offroad (the Create Aeronautics module with the wheel mount) and the types its classes reference.
+    compileOnly("dev.ryanhcode.offroad:offroad-neoforge-1.21.1:${offroad_version}") { transitive = false }
+    compileOnly("dev.ryanhcode.sable:sable-neoforge-1.21.1:${sable_version}") { transitive = false }
+    compileOnly("dev.ryanhcode.sable-companion:sable-companion-common-1.21.1:${sable_companion_version}") { transitive = false }
+    compileOnly("com.simibubi.create:create-1.21.1:${create_version}:slim") { transitive = false }
+    compileOnly("net.createmod.ponder:ponder-neoforge:${ponder_version}") { transitive = false }
+
+    gametestCompileOnly("dev.simulated_team.simulated:simulated-neoforge-1.21.1:${offroad_version}") { transitive = false }
+
+    // The dev runs use the mods exactly as players install them.
+    runtimeOnly "maven.modrinth:create:${create_modrinth}"
+    runtimeOnly "maven.modrinth:sable:${sable_modrinth}"
+    runtimeOnly "maven.modrinth:create-aeronautics:${aeronautics_modrinth}"
+}
+
+neoForge {
+    version = neoforge_version
+    addModdingDependenciesTo(sourceSets.gametest)
+
+    mods {
+        "${mod_id}" {
+            sourceSet sourceSets.main
+            sourceSet sourceSets.gametest
+        }
+    }
+
+    runs {
+        configureEach {
+            systemProperty 'neoforge.enabledGameTestNamespaces', mod_id
+        }
+        client {
+            client()
+            gameDirectory = file('runs/client')
+        }
+        server {
+            server()
+            gameDirectory = file('runs/server')
+            programArgument '--nogui'
+        }
+        gameTestServer {
+            type = 'gameTestServer'
+            gameDirectory = file('build/gametest')
+        }
+    }
+}
+
+def generateModMetadata = tasks.register('generateModMetadata', ProcessResources) {
+    var properties = [
+            'minecraft_version_range', 'neoforge_version_range', 'loader_version_range',
+            'mod_id', 'mod_name', 'mod_license', 'mod_authors', 'mod_description',
+            'trmt_version_range', 'offroad_version_range', 'sable_version_range',
+    ].collectEntries { [it, project.property(it)] } + [version: project.version]
+    inputs.properties properties
+    expand properties
+    from 'src/main/templates'
+    into 'build/generated/sources/modMetadata'
+}
+sourceSets.main.resources.srcDir generateModMetadata
+neoForge.ideSyncTask generateModMetadata
+
+tasks.withType(JavaCompile).configureEach {
+    options.encoding = 'UTF-8'
+}
+
+tasks.named('jar', Jar) {
+    from('LICENSE') { rename { "${it}_${mod_id}" } }
+}
+
+// Vehicles are saved with the world, and those of the last run would stand in the way of the next one.
+tasks.matching { it.name == 'runGameTestServer' }.configureEach {
+    doFirst { delete 'build/gametest/world' }
+}
