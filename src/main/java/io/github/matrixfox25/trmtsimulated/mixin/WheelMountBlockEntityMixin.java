@@ -1,7 +1,7 @@
-package io.github.wethands.trmtsimulated.mixin;
+package io.github.matrixfox25.trmtsimulated.mixin;
 
 import dev.ryanhcode.offroad.content.blocks.wheel_mount.WheelMountBlockEntity;
-import io.github.wethands.trmtsimulated.TireTracker;
+import io.github.matrixfox25.trmtsimulated.TireTracker;
 import net.minecraft.server.level.ServerLevel;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Unique;
