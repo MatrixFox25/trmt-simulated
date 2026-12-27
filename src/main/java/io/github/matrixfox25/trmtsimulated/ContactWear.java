@@ -1,4 +1,4 @@
-package io.github.wethands.trmtsimulated;
+package io.github.matrixfox25.trmtsimulated;
 
 import dev.ryanhcode.sable.companion.math.BoundingBox3dc;
 import dev.ryanhcode.sable.companion.math.Pose3dc;

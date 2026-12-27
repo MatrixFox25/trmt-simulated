@@ -1,4 +1,4 @@
-package io.github.wethands.trmtsimulated;
+package io.github.matrixfox25.trmtsimulated;
 
 import dev.ryanhcode.offroad.content.blocks.wheel_mount.WheelMountBlock;
 import dev.ryanhcode.offroad.content.blocks.wheel_mount.WheelMountBlockEntity;
@@ -159,6 +159,7 @@ public final class WearGameTests {
         helper.assertValueEqual(stagesOf(track, 2, Blocks.DIRT), dirt, "dirt chain");
         helper.assertValueEqual(stagesOf(track, 3, Blocks.SAND), sand, "sand chain");
         helper.assertValueEqual(stagesOf(track, 4, Blocks.STONE), List.of(), "stone chain");
+        helper.assertValueEqual(stagesOf(track, 6, Blocks.SNOW_BLOCK), List.of("snow/0"), "snow block chain");
 
         // A snow layer shields the ground until it is gone.
         BlockPos ground = new BlockPos(5, GROUND_Y, 5);

@@ -1,4 +1,4 @@
-package io.github.wethands.trmtsimulated;
+package io.github.matrixfox25.trmtsimulated;
 
 import net.neoforged.neoforge.common.ModConfigSpec;
 

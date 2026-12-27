@@ -1,9 +1,9 @@
-package io.github.wethands.trmtsimulated.mixin;
+package io.github.matrixfox25.trmtsimulated.mixin;
 
 import com.llamalad7.mixinextras.injector.ModifyExpressionValue;
 import dev.ryanhcode.sable.physics.impl.rapier.RapierPhysicsPipeline;
 import dev.ryanhcode.sable.sublevel.ServerSubLevel;
-import io.github.wethands.trmtsimulated.ContactWear;
+import io.github.matrixfox25.trmtsimulated.ContactWear;
 import it.unimi.dsi.fastutil.ints.Int2ObjectMap;
 import net.minecraft.server.level.ServerLevel;
 import org.spongepowered.asm.mixin.Final;

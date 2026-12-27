@@ -1,4 +1,4 @@
-package io.github.wethands.trmtsimulated;
+package io.github.matrixfox25.trmtsimulated;
 
 import dev.ryanhcode.offroad.content.blocks.wheel_mount.WheelMountBlock;
 import dev.ryanhcode.offroad.content.blocks.wheel_mount.WheelMountBlockEntity;
