@@ -4,6 +4,7 @@
   "package": "io.github.wethands.trmtsimulated.mixin",
   "compatibilityLevel": "JAVA_21",
   "mixins": [
+    "TrmtStepInvoker",
     "WheelMountBlockEntityMixin"
   ],
   "injectors": {
