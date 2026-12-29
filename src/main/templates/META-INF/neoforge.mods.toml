@@ -13,6 +13,10 @@ description='''${mod_description}'''
 config="${mod_id}.mixins.json"
 
 [[mixins]]
+config="${mod_id}.trmt.mixins.json"
+requiredMods=["trmt"]
+
+[[mixins]]
 config="${mod_id}.contacts.mixins.json"
 
 [[mixins]]
@@ -32,10 +36,19 @@ versionRange="${minecraft_version_range}"
 ordering="NONE"
 side="BOTH"
 
+# One of the next two is needed; the mod itself checks that.
 [[dependencies.${mod_id}]]
 modId="trmt"
-type="required"
+type="optional"
 versionRange="${trmt_version_range}"
+ordering="AFTER"
+side="BOTH"
+
+# TRMT: Reimagined
+[[dependencies.${mod_id}]]
+modId="trmtgtnh"
+type="optional"
+versionRange="${trmtr_version_range}"
 ordering="AFTER"
 side="BOTH"
 

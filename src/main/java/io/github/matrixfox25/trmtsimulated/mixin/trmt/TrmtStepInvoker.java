@@ -1,4 +1,4 @@
-package io.github.matrixfox25.trmtsimulated.mixin;
+package io.github.matrixfox25.trmtsimulated.mixin.trmt;
 
 import milkucha.trmt.erosion.ErosionMapManager;
 import net.minecraft.core.BlockPos;

@@ -5,7 +5,6 @@ import dev.ryanhcode.sable.companion.math.Pose3dc;
 import dev.ryanhcode.sable.mixinterface.clip_overwrite.ClipContextExtension;
 import dev.ryanhcode.sable.sublevel.ServerSubLevel;
 import dev.ryanhcode.sable.sublevel.SubLevel;
-import milkucha.trmt.TRMTConfig;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.server.level.ServerLevel;
@@ -71,9 +70,7 @@ public final class TireTracker {
     /** @param mount a block entity that is a {@link Wheel} */
     public void tick(ServerLevel level, BlockEntity mount) {
         Wheel wheel = (Wheel) mount;
-        double amount = WearConfig.ENABLED.get()
-                ? WearConfig.EROSION_MULTIPLIER.get() * TRMTConfig.get().erosionMultipliers.player
-                : 0.0;
+        double amount = WearConfig.ENABLED.get() ? WearConfig.EROSION_MULTIPLIER.get() : 0.0;
         if (!(amount > 0.0 && wheel.trmtSimulated$radius() > 0.0 && Sable.HELPER.getContaining(mount) instanceof ServerSubLevel vehicle)) {
             lastContact = null;
             return;

@@ -10,7 +10,6 @@ import it.unimi.dsi.fastutil.ints.Int2ObjectMap;
 import it.unimi.dsi.fastutil.ints.Int2ObjectOpenHashMap;
 import it.unimi.dsi.fastutil.longs.LongOpenHashSet;
 import it.unimi.dsi.fastutil.longs.LongSet;
-import milkucha.trmt.TRMTConfig;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.util.Mth;
@@ -63,6 +62,8 @@ public final class ContactWear {
     private static final int IMPACT_COOLDOWN = 10;
     /** Wear grows with impact speed up to this multiple of the wear at minimum speed. */
     private static final double MAX_IMPACT_SCALE = 5.0;
+    /** Footsteps passed on in one go. TRMT moves a block by at most one stage each time, however large the step. */
+    private static final double MAX_STEPS_AT_ONCE = 2.0;
 
     private static final double SURFACE_DEPTH = 0.25;
     private static final double BORDER = 0.1;
@@ -135,9 +136,8 @@ public final class ContactWear {
         recordFalls(bodies);
         if (contacts.length == 0) return;
 
-        float step = TRMTConfig.get().erosionMultipliers.player;
-        scrapeAmount = WearConfig.SCRAPING_ENABLED.get() ? WearConfig.SCRAPING_MULTIPLIER.get() * step : 0.0;
-        impactAmount = WearConfig.IMPACTS_ENABLED.get() ? WearConfig.IMPACT_MULTIPLIER.get() * step : 0.0;
+        scrapeAmount = WearConfig.SCRAPING_ENABLED.get() ? WearConfig.SCRAPING_MULTIPLIER.get() : 0.0;
+        impactAmount = WearConfig.IMPACTS_ENABLED.get() ? WearConfig.IMPACT_MULTIPLIER.get() : 0.0;
         if (scrapeAmount <= 0.0 && impactAmount <= 0.0) return;
 
         measure(level, bodies, contacts, now);
@@ -293,10 +293,10 @@ public final class ContactWear {
 
     /** A hard hit can take a block through several stages at once. */
     private void strike(ServerLevel level, BlockPos touched, double amount) {
-        for (double left = amount; left > 0.0 && changes < MAX_CHANGES_PER_TICK; left -= 1.0) {
+        for (double left = amount; left > 0.0 && changes < MAX_CHANGES_PER_TICK; left -= MAX_STEPS_AT_ONCE) {
             BlockPos ground = TerrainWear.groundAt(level, touched);
             if (ground == null) return;
-            if (TerrainWear.press(level, ground, (float) Math.min(left, 1.0))) changes++;
+            if (TerrainWear.press(level, ground, (float) Math.min(left, MAX_STEPS_AT_ONCE))) changes++;
         }
     }
 

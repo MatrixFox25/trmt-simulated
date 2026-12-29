@@ -32,6 +32,10 @@ repositories {
         filter { includeGroup 'curse.maven' }
     }
     exclusiveContent {
+        forRepository { maven { url = 'https://raw.githubusercontent.com/Xeptix/TRMTR-API/main/maven' } }
+        filter { includeGroup 'com.trmtgtnh' }
+    }
+    exclusiveContent {
         forRepository { maven { url = 'https://maven.ryanhcode.dev/releases' } }
         filter { 
             includeGroupAndSubgroups 'dev.ryanhcode'
@@ -48,8 +52,15 @@ repositories {
 }
 
 dependencies {
-    // TRMT has no maven of its own; the published jar is both the compile API and the runtime mod.
-    implementation "maven.modrinth:the-roads-more-travelled:${trmt_modrinth}"
+    // The mods that wear the ground; players need one of them. TRMT has no API, so its jar is compiled against.
+    def roadMods = [
+            trmt : "maven.modrinth:the-roads-more-travelled:${trmt_modrinth}",
+            trmtr: "maven.modrinth:trmt-reimagined:${trmtr_modrinth}",
+    ]
+    compileOnly roadMods.trmt
+    compileOnly "com.trmtgtnh:trmtr-api:${trmtr_api_version}"
+    // ./gradlew runGameTestServer -Proads=trmtr, or trmt,trmtr for both
+    (findProperty('roads') ?: 'trmt').split(',').each { runtimeOnly roadMods[it] }
 
     // Offroad (the Create Aeronautics module with the wheel mount) and the types its classes reference.
     compileOnly("dev.ryanhcode.offroad:offroad-neoforge-1.21.1:${offroad_version}") { transitive = false }
@@ -118,7 +129,7 @@ def generateModMetadata = tasks.register('generateModMetadata', ProcessResources
     var properties = [
             'minecraft_version_range', 'neoforge_version_range', 'loader_version_range',
             'mod_id', 'mod_name', 'mod_license', 'mod_authors', 'mod_description',
-            'trmt_version_range', 'offroad_version_range', 'sable_version_range',
+            'trmt_version_range', 'trmtr_version_range', 'offroad_version_range', 'sable_version_range',
     ].collectEntries { [it, project.property(it)] } + [version: project.version]
     inputs.properties properties
     expand properties

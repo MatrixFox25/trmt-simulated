@@ -1,7 +1,7 @@
 # TRMT: Simulated
 
-A NeoForge 1.21.1 mod that connects [The Roads More Travelled](https://github.com/milkucha/trmt) (TRMT) with
-[Create Aeronautics](https://modrinth.com/mod/create-aeronautics) / [Sable](https://modrinth.com/mod/sable).
+A NeoForge 1.21.1 mod that connects [The Roads More Travelled](https://github.com/milkucha/trmt) (TRMT) or
+[TRMT: Reimagined](https://github.com/Xeptix/TRMTR) (TRMTR) with [Create Aeronautics](https://modrinth.com/mod/create-aeronautics) / [Sable](https://modrinth.com/mod/sable).
 Tires on moving vehicles wear the ground like footsteps do, so routes you drive often turn into tracks. Dragged
 hulls and hard crashes leave their marks too.
 
@@ -10,12 +10,12 @@ hulls and hard crashes leave their marks too.
 | Mod | Version |
 | --- | --- |
 | NeoForge | 21.1.228 or newer (Minecraft 1.21.1) |
-| The Roads More Travelled | 0.6.x |
+| The Roads More Travelled **or** TRMT: Reimagined | 0.6.x or 1.x |
 | Create Aeronautics | 1.3.0 or newer |
 | Sable | 2.x |
 | Create | as required by Create Aeronautics |
 
-Tested with TRMT 0.6, Create Aeronautics 1.3.3, Sable 2.0.7 and Create 6.0.10.
+Tested with TRMT 0.6, TRMT: Reimagined 1.0.2, Create Aeronautics 1.3.3, Sable 2.0.7 and Create 6.0.10.
 
 ### Supported add-ons
 
@@ -50,10 +50,16 @@ All optional:
   of very large objects are therefore patchy, and with many objects on uneven ground at once some marks can be missing.
 - They depend on Sable's internals. If a Sable update breaks that, the log has a warning and only tires leave tracks.
 
-### Shared with TRMT
+### Shared with TRMT and TRMT: Reimagined
 
-- TRMT itself wears the grass, dirt, sand, snow, leaves and plants, as if they had been stepped on. Everything adds
-  up, and tracks recover over time like any TRMT path.
+- This mod only reports where there was a step. TRMT or TRMTR itself wears the ground, so everything adds up with
+  footsteps, and tracks recover over time like any other path.
+- **TRMT** wears grass, dirt, sand, snow, leaves and plants, and replaces them with its own blocks.
+- **TRMTR** also wears gravel, cobblestone, stone and more, in many small steps that sink into ruts. Pinned
+  ground and reinforcements hold against vehicles too. Its options for trampling plants and leaves
+  (off by default) only apply to walkers. By default it removes a block that is worn all the way through; turn off
+  `trampling.groundWearsAway` in its settings to keep busy roads from getting holes.
+- Installing both is possible, but not recommended. Both then wear the ground, as they do under footsteps.
 
 ## Configuration
 
@@ -73,11 +79,13 @@ All optional:
 | `impacts.erosionMultiplier` | `4.0` | Wear on each block hit at `minSpeed`, relative to one player footstep. Faster hits wear up to five times as much. |
 | `impacts.minSpeed` | `6.0` | Slowest impact that wears the ground, in blocks per second. |
 
-Which blocks erode, their thresholds and their recovery times are set in TRMT's `config/trmt.json`.
-`erosionMultipliers.player` there also scales all wear from this mod.
+Which blocks erode, their thresholds and their recovery times are set in TRMT's `config/trmt.json` or TRMTR's
+`config/trmtgtnh.cfg`. TRMT's `erosionMultipliers.player` also scales all wear from this mod. TRMTR's
+`multipliers.player` does not, but its `general.erosionSpeed` does.
 
-With default settings a two-axle car at `normalLoad` needs about 2-4 passes for the first visible stage on grass. Light
-cars need up to twice as many.
+With default settings a two-axle car at `normalLoad` needs about 2-4 passes for the first visible stage on grass with
+TRMT. TRMTR is slower by design: about 5-10 passes for the first faint mark, and hundreds for a deep rut. Its author suggests
+`general.erosionSpeed = 8.0` for TRMT's pace. Light cars need up to twice as many passes.
 
 ## Building
 
@@ -87,11 +95,11 @@ cars need up to twice as many.
 
 The jar ends up in `build/libs`. `./gradlew runClient` starts the game with all required mods, and
 `./gradlew runGameTestServer` drives, drags and drops real objects on a headless server. Add `-PwithAddons` to load the
-supported add-ons and test them too.
+supported add-ons and test them too, and `-Proads=trmtr` to use TRMT: Reimagined instead of TRMT (`-Proads=trmt,trmtr` for both).
 
 ## License
 
 [All Rights Reserved](LICENSE). Versions before 0.3.0 were released under CC BY-NC 4.0.
 
-This mod contains no code or assets from TRMT, Sable, Create Aeronautics or the add-ons. They are separate mods with
+This mod contains no code or assets from TRMT, TRMT: Reimagined, Sable, Create Aeronautics or the add-ons. They are separate mods with
 their own licenses.

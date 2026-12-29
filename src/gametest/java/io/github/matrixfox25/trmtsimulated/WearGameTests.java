@@ -1,5 +1,6 @@
 package io.github.matrixfox25.trmtsimulated;
 
+import com.trmtgtnh.api.Wear;
 import dev.ryanhcode.offroad.content.blocks.wheel_mount.WheelMountBlock;
 import dev.ryanhcode.offroad.content.blocks.wheel_mount.WheelMountBlockEntity;
 import dev.ryanhcode.sable.api.SubLevelAssemblyHelper;
@@ -8,9 +9,6 @@ import dev.ryanhcode.sable.api.physics.handle.RigidBodyHandle;
 import dev.ryanhcode.sable.companion.math.BoundingBox3i;
 import dev.ryanhcode.sable.sublevel.ServerSubLevel;
 import milkucha.trmt.TRMTBlocks;
-import milkucha.trmt.erosion.ChunkErosionMap;
-import milkucha.trmt.erosion.ErosionEntry;
-import milkucha.trmt.erosion.ErosionMapManager;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.registries.BuiltInRegistries;
@@ -21,7 +19,6 @@ import net.minecraft.nbt.CompoundTag;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.item.ItemStack;
-import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.SnowLayerBlock;
@@ -65,7 +62,7 @@ public final class WearGameTests {
                 .thenExecuteFor(100, () -> car.drive(8, 31))
                 .thenExecute(() -> {
                     for (int z = FIRST_ROW; z <= LAST_ROW; z++) {
-                        // Two axles at one footstep (TRMT's player multiplier, 0.5) each, adjusted for the car's weight.
+                        // Two axles at one footstep (0.5 in both road mods) each, adjusted for the car's weight.
                         for (int x : RUTS) assertWear(track, x, z, car.weightFactor());
                         for (int x : new int[]{0, 1, 3, 4, 5, 7, 8}) assertWear(track, x, z, 0.0f);
                     }
@@ -100,8 +97,9 @@ public final class WearGameTests {
         }
         sequence.thenExecute(() -> {
                     for (int z = FIRST_ROW; z <= LAST_ROW; z++) {
-                        for (int x : RUTS) track.assertBlockPresent(TRMTBlocks.ERODED_GRASS_BLOCK.get(), x, GROUND_Y, z);
-                        track.assertBlockPresent(Blocks.AIR, RUTS[0], GROUND_Y + 1, z);
+                        for (int x : RUTS) assertMarked(track, x, z);
+                        // TRMT: Reimagined leaves plants standing until the ground under them sinks.
+                        if (Roads.HAS_TRMT) track.assertBlockPresent(Blocks.AIR, RUTS[0], GROUND_Y + 1, z);
                         track.assertBlockPresent(Blocks.GRASS_BLOCK, CENTER, GROUND_Y, z);
                     }
                 })
@@ -221,11 +219,10 @@ public final class WearGameTests {
         for (int x = -32; x < 48; x += 16) {
             for (int z = -16; z < 48; z += 16) track.level().setChunkForced(track.origin().getX() + x >> 4, z >> 4, true);
         }
-        ErosionMapManager manager = ErosionMapManager.get(track.level());
         for (BlockPos pos : BlockPos.betweenClosed(-28, GROUND_Y, -10, 24, GROUND_Y, 40)) {
             track.setBlock(pos.below(), Blocks.STONE);
             track.setBlock(pos, Blocks.GRASS_BLOCK);
-            manager.removeEntry(track.absolutePos(pos));
+            Roads.clear(track.level(), track.absolutePos(pos));
         }
         Vehicle car = new Vehicle(track);
         spawn(track, () -> car.spawnPoweredCar(3, 10, 128, true))
@@ -246,6 +243,10 @@ public final class WearGameTests {
     /** Presses single blocks until they stop changing and compares the stages with TRMT's documented chain. */
     @GameTest(template = "empty")
     public static void groundFollowsTrmtStages(GameTestHelper helper) {
+        if (!Roads.HAS_TRMT || Roads.HAS_TRMTR) {
+            helper.succeed();
+            return;
+        }
         Track track = new Track(helper, 6);
         prepareGround(track, Blocks.STONE.defaultBlockState());
         List<String> dirt = List.of("eroded_dirt/1", "eroded_dirt/2", "eroded_dirt/3", "eroded_coarse_dirt/0");
@@ -266,10 +267,93 @@ public final class WearGameTests {
         track.setBlock(ground.above(), Blocks.SNOW.defaultBlockState().setValue(SnowLayerBlock.LAYERS, 3));
         for (int i = 0; i < 100 && track.getBlockState(ground.above()).is(Blocks.SNOW); i++) {
             track.assertBlockPresent(Blocks.GRASS_BLOCK, ground);
-            TerrainWear.press(track.level(), track.absolutePos(ground), 0.5f);
+            TerrainWear.press(track.level(), track.absolutePos(ground), 1.0f);
         }
         track.assertBlockPresent(Blocks.AIR, ground.above());
         assertWear(track, 5, 5, 0.0f);
+        helper.succeed();
+    }
+
+    /** TRMT: Reimagined wears more kinds of ground, never replaces it, and has its own rules for snow and cover. */
+    @GameTest(template = "empty")
+    public static void groundFollowsReimaginedRules(GameTestHelper helper) {
+        Track track = new Track(helper, 19);
+        prepareGround(track, Blocks.STONE.defaultBlockState());
+        if (!Roads.HAS_TRMTR || Roads.HAS_TRMT) {
+            helper.succeed();
+            return;
+        }
+        List<Block> grounds = List.of(Blocks.GRASS_BLOCK, Blocks.DIRT, Blocks.SAND, Blocks.GRAVEL, Blocks.STONE);
+        for (int x = 0; x < grounds.size(); x++) {
+            BlockPos ground = new BlockPos(x, GROUND_Y, 5);
+            track.setBlock(ground, grounds.get(x));
+            int steps = 0;
+            while (!TerrainWear.press(track.level(), track.absolutePos(ground), 1.0f)) helper.assertTrue(++steps < 100, "no change after 100 steps");
+            helper.assertTrue(Roads.trmtrWearAt(track.level(), track.absolutePos(ground)) != null, grounds.get(x) + " did not wear");
+            track.assertBlockPresent(grounds.get(x), ground);
+        }
+        Block unworn = Blocks.IRON_BLOCK;
+        BlockPos metal = new BlockPos(6, GROUND_Y, 5);
+        track.setBlock(metal, unworn);
+        helper.assertFalse(TerrainWear.press(track.level(), track.absolutePos(metal), 100.0f), unworn + " wore");
+
+        // A snow layer shields the ground until it is gone.
+        BlockPos ground = new BlockPos(7, GROUND_Y, 5);
+        track.setBlock(ground, Blocks.GRASS_BLOCK);
+        track.setBlock(ground.above(), Blocks.SNOW.defaultBlockState().setValue(SnowLayerBlock.LAYERS, 3));
+        for (int i = 0; i < 1000 && track.getBlockState(ground.above()).is(Blocks.SNOW); i++) {
+            TerrainWear.press(track.level(), track.absolutePos(ground), 1.0f);
+            helper.assertTrue(Roads.trmtrWearAt(track.level(), track.absolutePos(ground)) == null, "ground under snow wore");
+        }
+        track.assertBlockPresent(Blocks.AIR, ground.above());
+        helper.succeed();
+    }
+
+    /** Ruts in TRMT: Reimagined really get deeper, by up to half a block. */
+    @GameTest(template = "empty", timeoutTicks = 300)
+    public static void sunkenRutsKeepWearing(GameTestHelper helper) {
+        if (!Roads.HAS_TRMTR || Roads.HAS_TRMT) {
+            helper.succeed();
+            return;
+        }
+        Track track = new Track(helper, 21);
+        Vehicle car = setUp(track, Blocks.DIRT);
+        for (int x : RUTS) {
+            for (int z = 0; z < LENGTH; z++) {
+                BlockPos ground = track.absolutePos(new BlockPos(x, GROUND_Y, z));
+                Wear wear = null;
+                for (int i = 0; i < 300 && (wear == null || wear.sinkPixels() < 4); i++) {
+                    TerrainWear.press(track.level(), ground, 10.0f);
+                    wear = Roads.trmtrWearAt(track.level(), ground);
+                }
+                helper.assertTrue(wear != null && wear.sinkPixels() >= 4, "ground did not sink");
+                Roads.Listener.WORN.remove(ground.asLong());
+            }
+        }
+        start(track, car, 3)
+                .thenIdle(20)
+                .thenExecuteFor(100, () -> car.drive(8, 31))
+                .thenExecute(() -> {
+                    helper.assertTrue(track.level().getBlockState(track.absolutePos(new BlockPos(RUTS[0], GROUND_Y, 20)))
+                            .getCollisionShape(track.level(), track.absolutePos(new BlockPos(RUTS[0], GROUND_Y, 20))).max(Direction.Axis.Y) < 1.0, "rut is not sunken");
+                    for (int z = FIRST_ROW; z <= LAST_ROW; z++) {
+                        for (int x : RUTS) assertWear(track, x, z, car.weightFactor());
+                    }
+                })
+                .thenSucceed();
+    }
+
+    /** With both mods installed each gets every step, as it does from someone walking. */
+    @GameTest(template = "empty")
+    public static void bothRoadModsGetTheStep(GameTestHelper helper) {
+        Track track = new Track(helper, 20);
+        prepareGround(track, Blocks.GRASS_BLOCK.defaultBlockState());
+        if (Roads.HAS_TRMT && Roads.HAS_TRMTR) {
+            BlockPos ground = track.absolutePos(new BlockPos(CENTER, GROUND_Y, 5));
+            TerrainWear.press(track.level(), ground, 1.0f);
+            helper.assertValueEqual(Roads.wearAt(track.level(), ground), 0.5f, "TRMT's wear");
+            helper.assertValueEqual(Roads.Listener.WORN.get(ground.asLong()), 0.5f, "TRMT: Reimagined's wear");
+        }
         helper.succeed();
     }
 
@@ -283,7 +367,7 @@ public final class WearGameTests {
                 .thenExecute(() -> {
                     for (int x = 0; x < 9; x++) {
                         for (int z = 0; z < LENGTH; z++) {
-                            if (x >= 3 && x <= 5 && z >= 10 && z <= 12) track.assertBlockPresent(TRMTBlocks.ERODED_GRASS_BLOCK.get(), x, GROUND_Y, z);
+                            if (x >= 3 && x <= 5 && z >= 10 && z <= 12) assertMarked(track, x, z);
                             else assertPristine(track, x, z);
                         }
                     }
@@ -304,7 +388,8 @@ public final class WearGameTests {
                 .thenSucceed();
     }
 
-    @GameTest(template = "empty", timeoutTicks = 300)
+    // With many objects around, each gets only a random sample of its footprint worn per tick. Hence the batch.
+    @GameTest(template = "empty", timeoutTicks = 300, batch = "dragging")
     public static void draggedHullWearsItsWholeWidth(GameTestHelper helper) {
         Track track = new Track(helper, 9);
         Vehicle hull = setUp(track, Blocks.GRASS_BLOCK);
@@ -315,7 +400,7 @@ public final class WearGameTests {
                 .thenSucceed();
     }
 
-    @GameTest(template = "empty", timeoutTicks = 300)
+    @GameTest(template = "empty", timeoutTicks = 300, batch = "dragging")
     public static void sledWearsOnlyUnderItsRunners(GameTestHelper helper) {
         Track track = new Track(helper, 10);
         Vehicle sled = setUp(track, Blocks.GRASS_BLOCK);
@@ -350,7 +435,7 @@ public final class WearGameTests {
                     for (int i = 0; i < boxes.size(); i++) {
                         for (int x = 3; x <= 5; x++) helper.assertTrue(wearAt(track, x, i * 7 + 4) > 0.5f, "object " + i + " left no trail");
                     }
-                    for (int x = 3; x <= 5; x++) track.assertBlockPresent(TRMTBlocks.ERODED_GRASS_BLOCK.get(), x, GROUND_Y, 37);
+                    for (int x = 3; x <= 5; x++) assertMarked(track, x, 37);
                 })
                 .thenSucceed();
     }
@@ -363,7 +448,7 @@ public final class WearGameTests {
         List<String> stages = new ArrayList<>();
         BlockState last = track.getBlockState(pos);
         for (int i = 0; i < 1000; i++) {
-            TerrainWear.press(track.level(), track.absolutePos(pos), 0.5f);
+            TerrainWear.press(track.level(), track.absolutePos(pos), 1.0f);
             BlockState state = track.getBlockState(pos);
             if (state == last) continue;
             last = state;
@@ -391,27 +476,27 @@ public final class WearGameTests {
     }
 
     static void prepareGround(Track track, BlockState ground) {
-        ErosionMapManager manager = ErosionMapManager.get(track.level());
         for (int x = 0; x < 9; x++) {
             for (int z = 0; z < LENGTH; z++) {
                 track.setBlock(x, GROUND_Y - 1, z, Blocks.STONE);
                 track.setBlock(new BlockPos(x, GROUND_Y, z), ground);
-                manager.removeEntry(track.absolutePos(new BlockPos(x, GROUND_Y, z)));
-                manager.removeEntry(track.absolutePos(new BlockPos(x, GROUND_Y + 1, z)));
+                Roads.clear(track.level(), track.absolutePos(new BlockPos(x, GROUND_Y, z)));
+                Roads.clear(track.level(), track.absolutePos(new BlockPos(x, GROUND_Y + 1, z)));
             }
         }
     }
 
     static float wearAt(Track track, int x, int z) {
-        BlockPos pos = track.absolutePos(new BlockPos(x, GROUND_Y, z));
-        ChunkErosionMap map = ErosionMapManager.get(track.level()).getChunkMap(new ChunkPos(pos));
-        ErosionEntry entry = map == null ? null : map.getEntry(pos);
-        return entry == null ? 0.0f : entry.getWalkedOnCount();
+        return Roads.wearAt(track.level(), track.absolutePos(new BlockPos(x, GROUND_Y, z)));
     }
 
     static void assertWear(Track track, int x, int z, float expected) {
         float wear = wearAt(track, x, z);
         track.helper().assertTrue(Math.abs(wear - expected) < 1.0E-4, "wear at " + x + "," + z + " is " + wear + ", expected " + expected);
+    }
+
+    private static void assertMarked(Track track, int x, int z) {
+        track.helper().assertTrue(Roads.isMarked(track.level(), track.absolutePos(new BlockPos(x, GROUND_Y, z))), "no mark at " + x + "," + z + ": " + wearAt(track, x, z));
     }
 
     private static void assertPristine(Track track, int x, int z) {
