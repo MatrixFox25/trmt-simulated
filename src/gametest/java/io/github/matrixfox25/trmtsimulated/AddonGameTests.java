@@ -6,7 +6,6 @@ import dev.qwxon.tracks.content.blocks.sable_track.SableTrackBlockEntity;
 import dev.qwxon.tracks.mixin_interface.WheelMountOffsetAccess;
 import io.github.matrixfox25.trmtsimulated.WearGameTests.Track;
 import io.github.matrixfox25.trmtsimulated.WearGameTests.Vehicle;
-import milkucha.trmt.erosion.ErosionMapManager;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.registries.BuiltInRegistries;
@@ -163,11 +162,10 @@ public final class AddonGameTests {
         for (int x = -32; x < 48; x += 16) {
             for (int z = -32; z < 96; z += 16) track.level().setChunkForced(track.origin().getX() + x >> 4, z >> 4, true);
         }
-        ErosionMapManager manager = ErosionMapManager.get(track.level());
         for (BlockPos pos : BlockPos.betweenClosed(-14, GROUND_Y, -14, 22, GROUND_Y, 60)) {
             track.setBlock(pos.below(), Blocks.STONE);
             track.setBlock(pos, Blocks.GRASS_BLOCK);
-            manager.removeEntry(track.absolutePos(pos));
+            Roads.clear(track.level(), track.absolutePos(pos));
         }
         return spawn(track, () -> WalkerAssembler.assemble(track.level(), StandaloneWalkers.placeSpider(track.level(),
                 track.absolutePos(new BlockPos(CENTER, GROUND_Y + 1, 0)), Direction.SOUTH, walking)));

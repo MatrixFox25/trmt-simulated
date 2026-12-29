@@ -1,0 +1,12 @@
+{
+  "required": true,
+  "minVersion": "0.8",
+  "package": "io.github.matrixfox25.trmtsimulated.mixin.trmt",
+  "compatibilityLevel": "JAVA_21",
+  "mixins": [
+    "TrmtStepInvoker"
+  ],
+  "injectors": {
+    "defaultRequire": 1
+  }
+}

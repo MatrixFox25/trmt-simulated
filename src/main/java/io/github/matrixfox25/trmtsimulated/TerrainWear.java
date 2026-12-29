@@ -1,23 +1,41 @@
 package io.github.matrixfox25.trmtsimulated;
 
-import io.github.matrixfox25.trmtsimulated.mixin.TrmtStepInvoker;
-import milkucha.trmt.TRMTConfig;
-import milkucha.trmt.erosion.BlockThresholds;
-import milkucha.trmt.erosion.ErosionMapManager;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
+import net.neoforged.fml.ModList;
 import org.jetbrains.annotations.Nullable;
 
+import java.util.ArrayList;
+import java.util.List;
+
 /**
- * Finds the ground at a point of contact and hands it to TRMT as a step of the given size. What the step does to
- * the block is entirely up to TRMT, so tracks and footpaths are the same thing: they add up, sync, save and
- * recover together.
+ * Finds the ground at a point of contact and hands it to the installed {@link RoadMod}s as so many footsteps. What
+ * those do to the block is entirely up to them, so tracks and footpaths are the same thing: they add up, sync, save
+ * and recover together. If both mods are installed each gets the step, just like a real footstep.
  */
 public final class TerrainWear {
 
+    static final String TRMT = "trmt";
+    /** TRMT: Reimagined. */
+    static final String TRMTR = "trmtgtnh";
+
+    private static final List<RoadMod> ROAD_MODS = findRoadMods();
+
     private TerrainWear() {}
+
+    private static List<RoadMod> findRoadMods() {
+        List<RoadMod> mods = new ArrayList<>();
+        if (ModList.get().isLoaded(TRMT)) mods.add(new TrmtRoads());
+        if (ModList.get().isLoaded(TRMTR)) mods.add(new TrmtrRoads());
+        return List.copyOf(mods);
+    }
+
+    /** Whether there is a mod installed that can wear the ground. */
+    static boolean isPossible() {
+        return !ROAD_MODS.isEmpty();
+    }
 
     /**
      * The block a tire at {@code pos} rolls on. Normally {@code pos} itself; one block up or down when the
@@ -44,45 +62,19 @@ public final class TerrainWear {
                 && (aboveState.is(Blocks.SNOW) || aboveState.getCollisionShape(level, above).isEmpty());
     }
 
-    /** One step on the ground block at {@code ground} and whatever grows or lies on it. Returns whether a block changed. */
-    static boolean press(ServerLevel level, BlockPos ground, float amount) {
-        ErosionMapManager erosion = erosionOf(level);
-        if (erosion == null) return false;
-        BlockPos above = ground.above();
-        BlockState groundBefore = level.getBlockState(ground);
-        BlockState coverBefore = level.getBlockState(above);
-        long time = level.getGameTime();
-
-        pressPlant(level, erosion, above, coverBefore, amount, time);
-        if (TRMTConfig.get().erosion.snowEnabled) {
-            TrmtStepInvoker.stepSnow(level, erosion, above, Blocks.SNOW, amount, time, null);
-            // Without a layer on it, a snow block is ground like any other.
-            if (!coverBefore.is(Blocks.SNOW)) TrmtStepInvoker.stepSnow(level, erosion, ground, Blocks.SNOW_BLOCK, amount, time, null);
-        }
-        // The layer protected the ground from this step even if the step removed it.
-        if (!coverBefore.is(Blocks.SNOW) || !TRMTConfig.get().erosion.snowEnabled) {
-            TrmtStepInvoker.stepGround(level, erosion, ground, amount, time);
-        }
-        return level.getBlockState(ground) != groundBefore || level.getBlockState(above) != coverBefore;
+    /**
+     * Wears the ground block at {@code ground} and whatever grows or lies on it, as if a player had walked over it
+     * {@code steps} times. Returns whether that changed how anything looks.
+     */
+    static boolean press(ServerLevel level, BlockPos ground, float steps) {
+        boolean changed = false;
+        for (RoadMod mod : ROAD_MODS) changed |= mod.press(level, ground, steps);
+        return changed;
     }
 
-    private static void pressPlant(ServerLevel level, ErosionMapManager erosion, BlockPos pos, BlockState plant, float amount, long time) {
-        if (!TRMTConfig.get().erosion.vegetationEnabled || !BlockThresholds.isVegetation(plant.getBlock())) return;
-        erosion.onStep(pos, plant.getBlock(), amount, time);
-        TrmtStepInvoker.breakWornPlant(level, erosion, pos, plant);
-        erosion.broadcastEntryUpdate(pos, plant.getBlock());
-    }
-
-    /** Partial wear on a ground block next to the tire. TRMT leaves out snow and ground under snow. */
-    static void pressBeside(ServerLevel level, BlockPos ground, float amount) {
+    /** The same for a block next to the one that was touched, if it lies open. */
+    static void pressBeside(ServerLevel level, BlockPos ground, float steps) {
         if (!level.isLoaded(ground) || !isOpenGround(level, ground)) return;
-        ErosionMapManager erosion = erosionOf(level);
-        if (erosion != null) TrmtStepInvoker.stepGround(level, erosion, ground, amount, level.getGameTime());
-    }
-
-    /** TRMT's data for the level, or null if it keeps none; its step methods cannot deal with that themselves. */
-    private static @Nullable ErosionMapManager erosionOf(ServerLevel level) {
-        ErosionMapManager erosion = ErosionMapManager.get(level);
-        return erosion == ErosionMapManager.get(null) ? null : erosion;
+        for (RoadMod mod : ROAD_MODS) mod.pressBeside(level, ground, steps);
     }
 }
