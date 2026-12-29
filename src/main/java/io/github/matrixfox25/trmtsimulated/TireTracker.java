@@ -1,11 +1,6 @@
 package io.github.matrixfox25.trmtsimulated;
 
-import dev.ryanhcode.offroad.content.blocks.wheel_mount.WheelMountBlock;
-import dev.ryanhcode.offroad.content.blocks.wheel_mount.WheelMountBlockEntity;
-import dev.ryanhcode.offroad.content.components.TireLike;
-import dev.ryanhcode.offroad.index.OffroadDataComponents;
 import dev.ryanhcode.sable.Sable;
-import dev.ryanhcode.sable.api.block.BlockEntitySubLevelActor;
 import dev.ryanhcode.sable.companion.math.Pose3dc;
 import dev.ryanhcode.sable.mixinterface.clip_overwrite.ClipContextExtension;
 import dev.ryanhcode.sable.sublevel.ServerSubLevel;
@@ -13,11 +8,11 @@ import dev.ryanhcode.sable.sublevel.SubLevel;
 import milkucha.trmt.TRMTConfig;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
-import net.minecraft.core.Vec3i;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.util.Mth;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.ClipContext;
+import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
@@ -26,7 +21,7 @@ import org.jetbrains.annotations.Nullable;
 import org.joml.Vector3d;
 
 /**
- * Follows where one wheel mount's tire touches the ground and wears each block column the tire rolls into.
+ * Follows where one tire touches the ground and wears each block column the tire rolls into.
  *
  * <p>As with TRMT's walkers, a column is worn when it is entered, not for every tick spent on it, so wear
  * depends on the number of passes and not on speed. A parked vehicle wears nothing, and one fast enough to
@@ -36,7 +31,7 @@ import org.joml.Vector3d;
  */
 public final class TireTracker {
 
-    /** Suspension travel below the tire, as in {@code WheelMountBlockEntity.MAX_ALLOWED_EXTENSION}. */
+    /** Suspension travel below the tire, as in {@code WheelMountBlockEntity.MAX_ALLOWED_EXTENSION} and the add-ons. */
     private static final double SUSPENSION_TRAVEL = 0.65;
 
     /**
@@ -61,8 +56,6 @@ public final class TireTracker {
     /** Slip [blocks/tick] that is ignored, so that a vehicle settling on its suspension leaves no marks. */
     private static final double MIN_SLIP = 0.01;
 
-    /** Limits for the effect of the load on a tire. */
-    private static final double MIN_WEIGHT_FACTOR = 0.5, MAX_WEIGHT_FACTOR = 3.0;
     private static final int WEIGHT_UPDATE_TICKS = 40;
 
     /** Last contact point that was processed; null until the tire first touches the ground. */
@@ -75,18 +68,18 @@ public final class TireTracker {
     private double weightFactor = 1.0;
     private int weightAge = WEIGHT_UPDATE_TICKS;
 
-    /** @param steering the mount's current steering angle [rad] */
-    public void tick(ServerLevel level, WheelMountBlockEntity mount, double steering) {
+    /** @param mount a block entity that is a {@link Wheel} */
+    public void tick(ServerLevel level, BlockEntity mount) {
+        Wheel wheel = (Wheel) mount;
         double amount = WearConfig.ENABLED.get()
                 ? WearConfig.EROSION_MULTIPLIER.get() * TRMTConfig.get().erosionMultipliers.player
                 : 0.0;
-        TireLike tire = mount.getHeldItem().get(OffroadDataComponents.TIRE);
-        if (!(amount > 0.0 && tire != null && Sable.HELPER.getContaining(mount) instanceof ServerSubLevel vehicle)) {
+        if (!(amount > 0.0 && wheel.trmtSimulated$radius() > 0.0 && Sable.HELPER.getContaining(mount) instanceof ServerSubLevel vehicle)) {
             lastContact = null;
             return;
         }
 
-        Vec3 contact = findContact(level, mount, vehicle, tire.radius());
+        Vec3 contact = findContact(level, wheel, vehicle);
         if (contact == null) {
             lifted = true;
             return;
@@ -100,10 +93,10 @@ public final class TireTracker {
 
         if (++weightAge >= WEIGHT_UPDATE_TICKS) {
             weightAge = 0;
-            weightFactor = weightFactor(vehicle);
+            weightFactor = Load.factor(vehicle);
         }
         amount *= weightFactor;
-        slip(level, mount, vehicle, tire.radius(), steering, contact, amount * WearConfig.SLIP_MULTIPLIER.get());
+        slip(level, wheel, vehicle, contact, amount * WearConfig.SLIP_MULTIPLIER.get());
 
         double dx = contact.x - lastContact.x;
         double dz = contact.z - lastContact.z;
@@ -126,43 +119,31 @@ public final class TireTracker {
         moveTo(contact);
     }
 
-    /** Wear relative to {@code normalLoad} for the mass resting on each of the vehicle's tires. */
-    private static double weightFactor(ServerSubLevel vehicle) {
-        int tires = 0;
-        for (BlockEntitySubLevelActor actor : vehicle.getPlot().getBlockEntityActors()) {
-            if (actor instanceof WheelMountBlockEntity mount && mount.getHeldItem().has(OffroadDataComponents.TIRE)) tires++;
-        }
-        double load = vehicle.getMassTracker().getMass() / Math.max(tires, 1);
-        return Mth.clamp(Math.pow(load / WearConfig.NORMAL_LOAD.get(), WearConfig.WEIGHT_INFLUENCE.get()), MIN_WEIGHT_FACTOR, MAX_WEIGHT_FACTOR);
-    }
-
     /**
      * Wears the ground by the distance the tire slipped over it in this tick: sideways when it skids, forwards as
      * far as it is braked, and by its drive speed when it is driven but the vehicle does not move.
      *
      * <p>Drive speed says nothing about a vehicle that does move. Offroad pushes it with a force that grows with
-     * the drive speed, and lets its tires roll as fast as the vehicle ends up going.
+     * the drive speed, and lets its tires roll as fast as the vehicle ends up going. Add-ons do the same.
      */
-    private static void slip(ServerLevel level, WheelMountBlockEntity mount, ServerSubLevel vehicle, double radius,
-                             double steering, Vec3 contact, double amount) {
+    private static void slip(ServerLevel level, Wheel wheel, ServerSubLevel vehicle, Vec3 contact, double amount) {
         if (amount <= 0.0) return;
         Pose3dc pose = vehicle.logicalPose();
         Vec3 moved = contact.subtract(vehicle.lastPose().transformPosition(pose.transformPositionInverse(contact)));
         double distance = moved.horizontalDistance();
         if (distance > MAX_TRAVEL) return;
 
-        Vec3i facing = mount.getBlockState().getValue(WheelMountBlock.HORIZONTAL_FACING).getNormal();
-        Vector3d axle = pose.orientation().transform(new Vector3d(facing.getX(), 0.0, facing.getZ()).rotateY(steering));
+        Vector3d axle = pose.orientation().transform(wheel.trmtSimulated$axle());
         axle.y = 0.0;
         if (axle.lengthSquared() < 0.25) return; // lying on its side
         axle.normalize();
         double sideways = Math.abs(moved.x * axle.x + moved.z * axle.z);
         double forward = Math.abs(moved.x * axle.z - moved.z * axle.x);
-        double brake = level.getSignal(mount.getBlockPos().above(), Direction.UP) / 15.0;
+        double brake = wheel.trmtSimulated$brake();
 
         double slipped = brake * forward + Math.max(sideways - MAX_DRIFT * forward, 0.0);
         if (distance < STUCK_SPEED) {
-            slipped += (1.0 - brake) * Math.abs(mount.getSpeed()) * Mth.TWO_PI / 60.0 / 20.0 * radius;
+            slipped += (1.0 - brake) * Math.abs(wheel.trmtSimulated$driveSpeed()) * Mth.TWO_PI / 60.0 / 20.0 * wheel.trmtSimulated$radius();
         }
         if (slipped < MIN_SLIP) return;
 
@@ -204,14 +185,24 @@ public final class TireTracker {
     /**
      * World position where the tire touches the terrain, or null while it is in the air, rests against the
      * side of a block, or stands on another vehicle. Same ray as Offroad's suspension: from the hub, down
-     * along the vehicle's own vertical axis.
+     * along the vehicle's own vertical axis. For wheels that roll any way up, it is straight down across the axle.
      */
-    private static @Nullable Vec3 findContact(ServerLevel level, WheelMountBlockEntity mount, SubLevel vehicle, double radius) {
-        Direction facing = mount.getBlockState().getValue(WheelMountBlock.HORIZONTAL_FACING);
-        Vec3 hub = mount.getBlockPos().relative(facing).getCenter();
+    private static @Nullable Vec3 findContact(ServerLevel level, Wheel wheel, SubLevel vehicle) {
+        Vec3 hub = wheel.trmtSimulated$hub();
+        if (hub == null) return null;
+        double reach = wheel.trmtSimulated$radius() + SUSPENSION_TRAVEL;
         Pose3dc pose = vehicle.logicalPose();
         Vec3 from = pose.transformPosition(hub);
-        Vec3 to = pose.transformPosition(hub.subtract(0.0, radius + SUSPENSION_TRAVEL, 0.0));
+        Vec3 to;
+        if (wheel.trmtSimulated$rollsAnyWayUp()) {
+            Vector3d axle = pose.orientation().transform(wheel.trmtSimulated$axle());
+            Vector3d down = new Vector3d(0.0, -1.0, 0.0).fma(axle.y, axle);
+            if (down.lengthSquared() < 0.25) return null; // lying on its side
+            down.normalize(reach);
+            to = from.add(down.x, down.y, down.z);
+        } else {
+            to = pose.transformPosition(hub.subtract(0.0, reach, 0.0));
+        }
 
         ClipContext context = new ClipContext(from, to, ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, CollisionContext.empty());
         ((ClipContextExtension) context).sable$setIgnoredSubLevel(vehicle);

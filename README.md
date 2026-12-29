@@ -17,6 +17,16 @@ hulls and hard crashes leave their marks too.
 
 Tested with TRMT 0.6, Create Aeronautics 1.3.3, Sable 2.0.7 and Create 6.0.10.
 
+### Supported add-ons
+
+All optional:
+
+| Mod | Tested with | What leaves tracks |
+| --- | --- | --- |
+| [Create: Tracks](https://modrinth.com/mod/create-tracks) | 1.0.1 | Belts, where every wheel inside a belt counts as a tire, and wheel mounts whose wheel was moved. |
+| [Create: Lift n' Load](https://modrinth.com/mod/create-lift-n-load) | 1.0c | Tires placed as blocks, on the ground only and not on walls or ceilings. |
+| [Let it Walk!](https://www.curseforge.com/minecraft/mc-mods/let-it-walk) | 1.0.0 | Feet, by the rules for [scraping and impacts](#scraping-and-impacts). |
+
 ## How it works
 
 ### Tires
@@ -27,8 +37,8 @@ Tested with TRMT 0.6, Create Aeronautics 1.3.3, Sable 2.0.7 and Create 6.0.10.
   does driving on another vehicle.
 - Tires that slip wear the ground more, by the distance slipped: when they skid sideways, when they are braked with
   redstone, and when they are driven while the vehicle is stuck. Ordinary turns are not skids.
-- Heavy vehicles wear the ground faster and light ones slower. What counts is the vehicle's mass per tire, so more
-  tires spread the load. With default settings, four times the load wears twice as much.
+- Heavy vehicles wear the ground faster and light ones slower. What counts is the vehicle's mass per tire,
+  including parts connected by bearings, so more tires spread the load. With default settings, four times the load wears twice as much.
 
 ### Scraping and impacts
 
@@ -76,10 +86,12 @@ cars need up to twice as many.
 ```
 
 The jar ends up in `build/libs`. `./gradlew runClient` starts the game with all required mods, and
-`./gradlew runGameTestServer` drives, drags and drops real objects on a headless server.
+`./gradlew runGameTestServer` drives, drags and drops real objects on a headless server. Add `-PwithAddons` to load the
+supported add-ons and test them too.
 
 ## License
 
 [All Rights Reserved](LICENSE). Versions before 0.3.0 were released under CC BY-NC 4.0.
 
-This mod contains no code or assets from TRMT, Sable or Create Aeronautics. They are separate mods with their own licenses.
+This mod contains no code or assets from TRMT, Sable, Create Aeronautics or the add-ons. They are separate mods with
+their own licenses.

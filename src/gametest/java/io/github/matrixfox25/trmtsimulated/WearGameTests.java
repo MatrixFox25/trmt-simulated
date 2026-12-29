@@ -3,6 +3,7 @@ package io.github.matrixfox25.trmtsimulated;
 import dev.ryanhcode.offroad.content.blocks.wheel_mount.WheelMountBlock;
 import dev.ryanhcode.offroad.content.blocks.wheel_mount.WheelMountBlockEntity;
 import dev.ryanhcode.sable.api.SubLevelAssemblyHelper;
+import dev.ryanhcode.sable.api.block.BlockEntitySubLevelActor;
 import dev.ryanhcode.sable.api.physics.handle.RigidBodyHandle;
 import dev.ryanhcode.sable.companion.math.BoundingBox3i;
 import dev.ryanhcode.sable.sublevel.ServerSubLevel;
@@ -46,14 +47,14 @@ import java.util.stream.IntStream;
 @PrefixGameTestTemplate(false)
 public final class WearGameTests {
 
-    private static final int GROUND_Y = 1;
-    private static final int LENGTH = 40;
-    private static final int CENTER = 4;
+    static final int GROUND_Y = 1;
+    static final int LENGTH = 40;
+    static final int CENTER = 4;
     private static final int CHUNK_SETTLE_TICKS = 20;
     /** Columns under the left and right wheels. */
-    private static final int[] RUTS = {2, 6};
+    static final int[] RUTS = {2, 6};
     /** Rows crossed by both axles in every pass. */
-    private static final int FIRST_ROW = 12, LAST_ROW = 26;
+    static final int FIRST_ROW = 12, LAST_ROW = 26;
 
     @GameTest(template = "empty", timeoutTicks = 300)
     public static void onePassWearsBothRuts(GameTestHelper helper) {
@@ -375,13 +376,13 @@ public final class WearGameTests {
     }
 
     /** Lays the ground; the returned car is assembled by {@link Vehicle#spawnCar} during the sequence. */
-    private static Vehicle setUp(Track track, Block ground) {
+    static Vehicle setUp(Track track, Block ground) {
         prepareGround(track, ground.defaultBlockState());
         return new Vehicle(track);
     }
 
     /** Sable unloads vehicles in chunks that are not ticking yet, so give the test's chunks a moment first. */
-    private static GameTestSequence spawn(Track track, Runnable spawn) {
+    static GameTestSequence spawn(Track track, Runnable spawn) {
         return track.helper().startSequence().thenExecuteAfter(CHUNK_SETTLE_TICKS, spawn);
     }
 
@@ -389,7 +390,7 @@ public final class WearGameTests {
         return spawn(track, () -> car.spawnCar(chassisY, 5));
     }
 
-    private static void prepareGround(Track track, BlockState ground) {
+    static void prepareGround(Track track, BlockState ground) {
         ErosionMapManager manager = ErosionMapManager.get(track.level());
         for (int x = 0; x < 9; x++) {
             for (int z = 0; z < LENGTH; z++) {
@@ -401,14 +402,14 @@ public final class WearGameTests {
         }
     }
 
-    private static float wearAt(Track track, int x, int z) {
+    static float wearAt(Track track, int x, int z) {
         BlockPos pos = track.absolutePos(new BlockPos(x, GROUND_Y, z));
         ChunkErosionMap map = ErosionMapManager.get(track.level()).getChunkMap(new ChunkPos(pos));
         ErosionEntry entry = map == null ? null : map.getEntry(pos);
         return entry == null ? 0.0f : entry.getWalkedOnCount();
     }
 
-    private static void assertWear(Track track, int x, int z, float expected) {
+    static void assertWear(Track track, int x, int z, float expected) {
         float wear = wearAt(track, x, z);
         track.helper().assertTrue(Math.abs(wear - expected) < 1.0E-4, "wear at " + x + "," + z + " is " + wear + ", expected " + expected);
     }
@@ -432,7 +433,7 @@ public final class WearGameTests {
         }
     }
 
-    private static boolean isWorn(Track track, int x, int z) {
+    static boolean isWorn(Track track, int x, int z) {
         return wearAt(track, x, z) > 0.0f || !track.getBlockState(new BlockPos(x, GROUND_Y, z)).is(Blocks.GRASS_BLOCK);
     }
 
@@ -454,7 +455,7 @@ public final class WearGameTests {
         }
     }
 
-    private record Track(GameTestHelper helper, ServerLevel level, BlockPos origin) {
+    record Track(GameTestHelper helper, ServerLevel level, BlockPos origin) {
 
         Track(GameTestHelper helper, int lane) {
             this(helper, helper.getLevel(), new BlockPos(lane * 48, 0, 0));
@@ -495,7 +496,7 @@ public final class WearGameTests {
     }
 
     /** A simulated object, held at a steady speed by setting its velocity every tick. */
-    private static final class Vehicle {
+    static final class Vehicle {
 
         private final Track track;
         private ServerSubLevel body;
@@ -578,7 +579,7 @@ public final class WearGameTests {
             assemble(blocks, track.absolutePos(new BlockPos(CENTER, y, z + 1)));
         }
 
-        private void placeWheel(BlockPos pos, Direction facing) {
+        void placeWheel(BlockPos pos, Direction facing) {
             Block mountBlock = BuiltInRegistries.BLOCK.get(ResourceLocation.fromNamespaceAndPath("offroad", "wheel_mount"));
             ItemStack tire = new ItemStack(BuiltInRegistries.ITEM.get(ResourceLocation.fromNamespaceAndPath("offroad", "tire")));
             track.helper().assertTrue(!tire.isEmpty(), "offroad:tire is not registered");
@@ -586,7 +587,7 @@ public final class WearGameTests {
             ((WheelMountBlockEntity) track.level().getBlockEntity(track.absolutePos(pos))).getInventory().setItem(0, tire);
         }
 
-        private void placeMotor(BlockPos pos, Direction shaft, int speed) {
+        void placeMotor(BlockPos pos, Direction shaft, int speed) {
             Block motor = BuiltInRegistries.BLOCK.get(ResourceLocation.fromNamespaceAndPath("create", "creative_motor"));
             track.setBlock(pos, motor.defaultBlockState().setValue(BlockStateProperties.FACING, shaft));
             BlockEntity entity = track.level().getBlockEntity(track.absolutePos(pos));
@@ -597,10 +598,18 @@ public final class WearGameTests {
 
         /** The expected effect of the car's weight with the default settings. */
         float weightFactor() {
-            return (float) Math.clamp(Math.sqrt(body.getMassTracker().getMass() / 4 / 20.0), 0.5, 3.0);
+            return weightFactor(4);
         }
 
-        private void assemble(List<BlockPos> blocks, BlockPos anchor) {
+        float weightFactor(int wheels) {
+            return (float) Math.clamp(Math.sqrt(body.getMassTracker().getMass() / wheels / 20.0), 0.5, 3.0);
+        }
+
+        Iterable<BlockEntitySubLevelActor> actors() {
+            return body.getPlot().getBlockEntityActors();
+        }
+
+        void assemble(List<BlockPos> blocks, BlockPos anchor) {
             BlockPos min = blocks.getFirst(), max = blocks.getLast();
             body = SubLevelAssemblyHelper.assembleBlocks(track.level(), anchor, blocks,
                     new BoundingBox3i(min.getX(), min.getY(), min.getZ(), max.getX(), max.getY(), max.getZ()));
