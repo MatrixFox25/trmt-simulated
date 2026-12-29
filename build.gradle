@@ -28,6 +28,10 @@ repositories {
         filter { includeGroup 'maven.modrinth' }
     }
     exclusiveContent {
+        forRepository { maven { url = 'https://cursemaven.com' } }
+        filter { includeGroup 'curse.maven' }
+    }
+    exclusiveContent {
         forRepository { maven { url = 'https://maven.ryanhcode.dev/releases' } }
         filter { 
             includeGroupAndSubgroups 'dev.ryanhcode'
@@ -54,6 +58,22 @@ dependencies {
     compileOnly("dev.ryanhcode.sable-companion:sable-companion-common-1.21.1:${sable_companion_version}") { transitive = false }
     compileOnly("com.simibubi.create:create-1.21.1:${create_version}:slim") { transitive = false }
     compileOnly("net.createmod.ponder:ponder-neoforge:${ponder_version}") { transitive = false }
+
+    // Supported add-ons. None of them is needed to run the mod.
+    def addons = [
+            "maven.modrinth:create-tracks:${tracks_modrinth}",
+            "maven.modrinth:create-lift-n-load:${lift_n_load_modrinth}",
+    ]
+    addons.each { compileOnly it }
+    // Works without any code for it; the tests make sure that it stays that way.
+    def letItWalk = "curse.maven:let-it-walk-1780503:${let_it_walk_curseforge}"
+    gametestCompileOnly letItWalk
+    // ./gradlew runGameTestServer -PwithAddons
+    if (project.hasProperty('withAddons')) {
+        addons.each { runtimeOnly it }
+        runtimeOnly letItWalk
+        runtimeOnly "maven.modrinth:dashpanels:${dashpanels_modrinth}"
+    }
 
     gametestCompileOnly("dev.simulated_team.simulated:simulated-neoforge-1.21.1:${offroad_version}") { transitive = false }
 

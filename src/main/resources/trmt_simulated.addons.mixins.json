@@ -1,0 +1,13 @@
+{
+  "required": false,
+  "minVersion": "0.8",
+  "package": "io.github.matrixfox25.trmtsimulated.mixin.addon",
+  "compatibilityLevel": "JAVA_21",
+  "mixins": [
+    "LiftNLoadWheelMixin",
+    "TracksMixin"
+  ],
+  "injectors": {
+    "defaultRequire": 1
+  }
+}
